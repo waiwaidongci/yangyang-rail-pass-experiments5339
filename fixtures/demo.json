@@ -1,0 +1,231 @@
+[
+  {
+    "action": "create_journey",
+    "data": {
+      "journey": "north-pass",
+      "default_plan": "standard",
+      "markets": [
+        "north-district",
+        "east-district"
+      ]
+    },
+    "expect": {
+      "journey": "north-pass"
+    }
+  },
+  {
+    "action": "configure_seed",
+    "data": {
+      "journey": "north-pass",
+      "allocation_seed": "commute-demo-seed-77"
+    },
+    "expect": {
+      "configured": true
+    }
+  },
+  {
+    "action": "write_experiment",
+    "data": {
+      "journey": "north-pass",
+      "experiment": "one-click",
+      "revision": 1,
+      "layer": "web-checkout",
+      "slot_start": 0,
+      "slot_end": 10000,
+      "markets": [
+        "north-district"
+      ],
+      "alternatives": [
+        {
+          "plan": "express-purchase",
+          "weight": 9999
+        },
+        {
+          "plan": "standard",
+          "weight": 1
+        }
+      ],
+      "note": "试点首轮"
+    },
+    "expect": {
+      "revision": 1
+    }
+  },
+  {
+    "action": "activate_experiment",
+    "data": {
+      "journey": "north-pass",
+      "experiment": "one-click",
+      "revision": 1
+    },
+    "expect": {
+      "state": "active"
+    }
+  },
+  {
+    "action": "route_event",
+    "data": {
+      "journey": "north-pass",
+      "market": "north-district",
+      "layer": "web-checkout",
+      "event": "before-alarm",
+      "rider_key": "anonymous-alpha"
+    },
+    "expect": {
+      "event": "before-alarm",
+      "sequence": 1
+    }
+  },
+  {
+    "action": "record_checkout_sample",
+    "data": {
+      "journey": "north-pass",
+      "plan": "express-purchase",
+      "attempts": 50,
+      "p95_ms": 250,
+      "sequence": 1,
+      "failed": 9
+    },
+    "expect": {
+      "state": "open"
+    }
+  },
+  {
+    "action": "route_event",
+    "data": {
+      "journey": "north-pass",
+      "market": "north-district",
+      "layer": "web-checkout",
+      "event": "critical-check",
+      "rider_key": "anonymous-alpha"
+    },
+    "expect": {
+      "event": "critical-check",
+      "sequence": 2
+    }
+  },
+  {
+    "action": "route_trace",
+    "data": {
+      "event": "critical-check"
+    },
+    "expect": {
+      "original_served_plan": "standard",
+      "gate_changed": false
+    }
+  },
+  {
+    "action": "record_checkout_sample",
+    "data": {
+      "journey": "north-pass",
+      "plan": "express-purchase",
+      "attempts": 50,
+      "p95_ms": 250,
+      "sequence": 2,
+      "failed": 0
+    },
+    "expect": {
+      "state": "open"
+    }
+  },
+  {
+    "action": "record_checkout_sample",
+    "data": {
+      "journey": "north-pass",
+      "plan": "express-purchase",
+      "attempts": 50,
+      "p95_ms": 250,
+      "sequence": 3,
+      "failed": 0
+    },
+    "expect": {
+      "state": "closed"
+    }
+  },
+  {
+    "action": "write_experiment",
+    "data": {
+      "journey": "north-pass",
+      "experiment": "one-click",
+      "revision": 2,
+      "layer": "web-checkout",
+      "slot_start": 0,
+      "slot_end": 10000,
+      "markets": [
+        "north-district"
+      ],
+      "alternatives": [
+        {
+          "plan": "express-purchase",
+          "weight": 9999
+        },
+        {
+          "plan": "standard",
+          "weight": 1
+        }
+      ],
+      "note": "复核通过"
+    },
+    "expect": {
+      "revision": 2
+    }
+  },
+  {
+    "action": "activate_experiment",
+    "data": {
+      "journey": "north-pass",
+      "experiment": "one-click",
+      "revision": 2
+    },
+    "expect": {
+      "state": "active",
+      "revision": 2
+    }
+  },
+  {
+    "action": "route_event",
+    "data": {
+      "journey": "north-pass",
+      "market": "north-district",
+      "layer": "web-checkout",
+      "event": "after-recovery",
+      "rider_key": "anonymous-alpha"
+    },
+    "expect": {
+      "event": "after-recovery",
+      "sequence": 3
+    }
+  },
+  {
+    "action": "route_trace",
+    "data": {
+      "event": "after-recovery"
+    },
+    "expect": {
+      "original_served_plan": "express-purchase"
+    }
+  },
+  {
+    "action": "routing_summary",
+    "data": {
+      "journey": "north-pass",
+      "market": "north-district",
+      "layer": "web-checkout"
+    },
+    "expect": {
+      "route_count": 3,
+      "dispositions": {
+        "breaker_fallback": 1,
+        "experiment_variant": 2
+      }
+    }
+  },
+  {
+    "action": "verify_audit",
+    "data": {},
+    "expect": {
+      "valid": true,
+      "checked": 3
+    }
+  }
+]

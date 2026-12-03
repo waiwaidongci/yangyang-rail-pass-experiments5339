@@ -1,0 +1,18 @@
+name: yangyang-rail-pass-experiments
+services:
+  api:
+    build: .
+    environment:
+      SEARCH_DB: /data/service.sqlite3
+    ports:
+      - "127.0.0.1:${API_PORT:-19411}:8080"
+    volumes:
+      - state:/data
+    healthcheck:
+      test: ["CMD","python3","-m","service.probe"]
+      interval: 2s
+      timeout: 4s
+      retries: 15
+    init: true
+volumes:
+  state:

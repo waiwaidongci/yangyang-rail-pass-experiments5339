@@ -1,0 +1,21 @@
+@base = http://127.0.0.1:19411
+
+GET {{base}}/health
+
+###
+
+GET {{base}}/v1/actions
+
+###
+
+POST {{base}}/v1/actions/create_journey
+Content-Type: application/json
+
+{
+  "journey": "north-pass",
+  "default_plan": "standard",
+  "markets": [
+    "north-district",
+    "east-district"
+  ]
+}
