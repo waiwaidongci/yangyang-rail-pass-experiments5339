@@ -97,7 +97,11 @@ def decide(db, data):
         arm_bucket = number(seed, "arm-v1", journey_id, rider_hash, market, chosen["experiment"])
         planned = arm_choice(chosen["alternatives"], arm_bucket)
     gate = health.lookup(db, journey_id, planned)
+    recovery = None
     if planned != default and gate["state"] in ("open", "paused"):
+        from . import trial
+        recovery = trial.current_recovery(db, journey_id, planned, market)
+    if planned != default and gate["state"] in ("open", "paused") and recovery is None:
         served, disposition = default, "breaker_fallback"
     elif chosen is None:
         served, disposition = default, "holdout"
@@ -105,7 +109,7 @@ def decide(db, data):
         served, disposition = default, "experiment_control"
     else:
         served, disposition = planned, "experiment_variant"
-    return {
+    decision = {
         "journey": journey_id, "market": market, "layer": layer, "rider_hash": rider_hash,
         "layer_bucket": layer_slot, "arm_bucket": arm_bucket,
         "experiment": chosen["experiment"] if chosen else None,
@@ -114,7 +118,12 @@ def decide(db, data):
         "disposition": disposition, "health": gate,
         "allocation_window": [chosen["slot_start"], chosen["slot_end"]] if chosen else None,
         "weights": chosen["alternatives"] if chosen else [],
+        "trial_recovery": recovery,
     }
+    # Post-break randomized trial protocol: may replace the breaker fallback
+    # with a capped trial run, a randomized control or quota overflow.
+    from . import trial
+    return trial.apply_routing(db, data, decision, seed)
 
 
 def distribution(db, data):

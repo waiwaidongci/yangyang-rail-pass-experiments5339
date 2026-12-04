@@ -111,7 +111,14 @@ def record(db, data):
         if existing is None or tuple(existing) != evidence:
             raise ValueError("Telemetry cannot be edited or inserted before the latest sample")
     else:
+        before = lookup(db, journey_id, plan)
         db.execute("INSERT INTO rail_health_evidence VALUES(?,?,?,?,?,?)", evidence)
+        after = lookup(db, journey_id, plan)
+        if after["state"] in ("open", "paused") and before["state"] not in ("open", "paused"):
+            from . import trial
+            trial.note_health_break(
+                db, journey_id, plan, source="telemetry", ref=f"sample-{sequence}",
+                reason=f"Checkout sample sequence {sequence} tripped the health gate")
     return lookup(db, journey_id, plan)
 
 
@@ -124,12 +131,19 @@ def change_override(db, data):
         raise ValueError("Manual breaker mode must be pause or clear")
     if plan == base["default_plan"]:
         raise ValueError("The control route cannot be paused by an experiment override")
+    before = lookup(db, journey_id, plan)
     if mode == "pause":
         reason = text(data.get("reason"), "reason", 200)
         db.execute("""
             INSERT INTO rail_health_overrides VALUES(?,?,?) ON CONFLICT(journey,plan)
             DO UPDATE SET reason=excluded.reason
         """, (journey_id, plan, reason))
+        after = lookup(db, journey_id, plan)
+        if after["state"] == "paused" and before["state"] != "paused":
+            from . import trial
+            trial.note_health_break(
+                db, journey_id, plan, source="override", ref="manual-override",
+                reason=f"Manual breaker pause: {reason}")
     else:
         db.execute("DELETE FROM rail_health_overrides WHERE journey=? AND plan=?", (journey_id, plan))
     return lookup(db, journey_id, plan)

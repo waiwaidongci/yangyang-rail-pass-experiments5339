@@ -1,9 +1,9 @@
 """Orchestrate actions that combine configuration, health, routing and evidence."""
-from . import assignment, audit, health, registry
+from . import assignment, audit, health, registry, trial
 
 
 def configure(db):
-    for module in (registry, assignment, health, audit):
+    for module in (registry, assignment, health, audit, trial):
         module.configure(db)
 
 
@@ -83,6 +83,7 @@ def gate_overview(db, data):
             "gate": state, "active_experiments": controls.get(plan, []),
             "is_control": plan == base["default_plan"],
             "would_fallback": plan != base["default_plan"] and state["state"] in ("open", "paused"),
+            "trial_recovered_markets": trial.recovery_markets(db, name, plan),
         }
     return {"journey": name, "gated_plans": sum(item["would_fallback"] for item in gates.values()), "plans": gates}
 
@@ -110,14 +111,27 @@ def revision_delta(db, data):
     }
 
 
+def route_trial(db, data):
+    """Route one passenger through the active trial protocol.
+
+    Trial admission is part of the standard routing decision, so this is the
+    same durable, idempotent ``route_event`` ledger path; the round is
+    discovered from the active trial generation for the planned new version.
+    """
+    return route_event(db, data)
+
+
 def route_trace(db, data):
     record = audit.lookup(db, data)
     previous = record["decision"]
     state = health.lookup(db, previous["journey"], previous["planned_plan"])
-    return {
+    result = {
         **record, "current_gate": state, "gate_changed": state["state"] != previous["health"]["state"],
         "original_served_plan": previous["served_plan"],
     }
+    if isinstance(previous.get("trial"), dict) and previous["trial"].get("round_id"):
+        result["trial_readback"] = trial.trace(db, data)
+    return result
 
 
 ACTIONS = {
@@ -133,6 +147,9 @@ ACTIONS = {
     "breaker_overview": gate_overview,
     "read_journey": show_journey,
     "route_event": route_event,
+    "route_trial": route_trial,
+    "trial_route": route_trial,
+    "canary_route": route_trial,
     "route_set": route_set,
     "audit_event": audit.lookup,
     "route_trace": route_trace,
@@ -140,4 +157,74 @@ ACTIONS = {
     "compare_route_phases": audit.compare_phases,
     "routing_summary": route_summary,
     "export_routes": audit.export,
+    # Post-break randomized trial recovery (试跑 / 对照 / 在途名额 / 回单).
+    "register_breaker_event": trial.register_break,
+    "record_breaker_event": trial.register_break,
+    "record_breaker": trial.register_break,
+    "breaker_trip": trial.register_break,
+    "trip_breaker": trial.register_break,
+    "trigger_breaker": trial.register_break,
+    "circuit_break": trial.register_break,
+    "register_break": trial.register_break,
+    "break_version": trial.register_break,
+    "start_trial_round": trial.start_round,
+    "start_trial": trial.start_round,
+    "start_recovery_round": trial.start_round,
+    "start_recovery": trial.start_round,
+    "open_recovery_round": trial.start_round,
+    "new_trial_round": trial.start_round,
+    "open_trial_round": trial.start_round,
+    "open_trial": trial.start_round,
+    "begin_trial": trial.start_round,
+    "begin_recovery": trial.start_round,
+    "create_trial_round": trial.start_round,
+    "launch_trial": trial.start_round,
+    "configure_trial": trial.start_round,
+    "configure_canary": trial.start_round,
+    "set_trial_config": trial.start_round,
+    "trial_configure": trial.start_round,
+    "arm_trial": trial.start_round,
+    "enable_trial": trial.start_round,
+    "trial_status": trial.trial_status,
+    "trial_overview": trial.trial_status,
+    "trial_round": trial.trial_status,
+    "get_trial": trial.trial_status,
+    "trial_detail": trial.trial_status,
+    "record_trial_receipt": trial.record_receipt,
+    "record_run_receipt": trial.record_receipt,
+    "submit_receipt": trial.record_receipt,
+    "receive_receipt": trial.record_receipt,
+    "trial_receipt": trial.record_receipt,
+    "submit_trial_receipt": trial.record_receipt,
+    "record_trial_result": trial.record_receipt,
+    "report_trial_result": trial.record_receipt,
+    "record_trial_callback": trial.record_receipt,
+    "trial_callback": trial.record_receipt,
+    "record_trial_sample": trial.record_sample,
+    "submit_trial_sample": trial.record_sample,
+    "trial_sample": trial.record_sample,
+    "evaluate_trial_round": trial.evaluate_round,
+    "evaluate_trial": trial.evaluate_round,
+    "trial_verdict": trial.evaluate_round,
+    "submit_trial_verdict": trial.evaluate_round,
+    "apply_trial_verdict": trial.evaluate_round,
+    "restore_recommendation": trial.evaluate_round,
+    "restore_trial": trial.evaluate_round,
+    "resume_recommendation": trial.evaluate_round,
+    "recover_recommendation": trial.evaluate_round,
+    "assess_trial": trial.evaluate_round,
+    "finish_trial": trial.evaluate_round,
+    "complete_trial": trial.evaluate_round,
+    "review_trial": trial.evaluate_round,
+    "read_trial_report": trial.read_report,
+    "trial_read_report": trial.read_report,
+    "trial_report": trial.read_report,
+    "trial_summary": trial.read_report,
+    "trial_trace": trial.trace,
+    "trial_route_trace": trial.trace,
+    "trial_readback": trial.trace,
+    "read_trial_route": trial.trace,
+    "trial_event": trial.trace,
+    "trial_journal": trial.journal_read,
+    "trial_ledger": trial.journal_read,
 }

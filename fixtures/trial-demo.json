@@ -1,0 +1,202 @@
+[
+  {
+    "action": "create_journey",
+    "data": {
+      "journey": "trial-pass",
+      "default_plan": "standard",
+      "markets": ["north-district", "east-district"]
+    },
+    "expect": {"journey": "trial-pass"}
+  },
+  {
+    "action": "configure_seed",
+    "data": {"journey": "trial-pass", "allocation_seed": "trial-demo-seed-2026-03"},
+    "expect": {"configured": true}
+  },
+  {
+    "action": "write_experiment",
+    "data": {
+      "journey": "trial-pass",
+      "experiment": "new-path",
+      "revision": 1,
+      "layer": "web-checkout",
+      "slot_start": 0,
+      "slot_end": 10000,
+      "markets": ["north-district", "east-district"],
+      "alternatives": [
+        {"plan": "express-purchase", "weight": 9999},
+        {"plan": "standard", "weight": 1}
+      ],
+      "note": "熔断后随机试跑与同期对照"
+    },
+    "expect": {"revision": 1}
+  },
+  {
+    "action": "activate_experiment",
+    "data": {"journey": "trial-pass", "experiment": "new-path", "revision": 1},
+    "expect": {"state": "active", "revision": 1}
+  },
+  {
+    "action": "configure_breaker",
+    "data": {
+      "journey": "trial-pass",
+      "min_attempts": 5,
+      "failure_limit_bp": 800,
+      "latency_limit_ms": 1200,
+      "healthy_to_close": 2
+    },
+    "expect": {"journey": "trial-pass"}
+  },
+  {
+    "action": "record_checkout_sample",
+    "data": {
+      "journey": "trial-pass", "plan": "express-purchase",
+      "sequence": 1, "attempts": 50, "failed": 10, "p95_ms": 300
+    },
+    "expect": {"state": "open"}
+  },
+  {
+    "action": "start_trial_round",
+    "data": {
+      "journey": "trial-pass", "round_id": "trial-r1", "plan": "express-purchase",
+      "quota": 2, "trial_bp": 10000, "reason": "首次熔断后跨市场共享在途名额试跑"
+    },
+    "expect": {"round_id": "trial-r1", "state": "active", "quota": 2, "open_slots": 0}
+  },
+  {
+    "action": "route_event",
+    "data": {
+      "journey": "trial-pass", "market": "north-district", "layer": "web-checkout",
+      "event": "trial-n1", "rider_key": "trial-rider-north-1"
+    },
+    "expect": {"event": "trial-n1", "sequence": 1}
+  },
+  {
+    "action": "route_event",
+    "data": {
+      "journey": "trial-pass", "market": "east-district", "layer": "web-checkout",
+      "event": "trial-e1", "rider_key": "trial-rider-east-1"
+    },
+    "expect": {"event": "trial-e1", "sequence": 2}
+  },
+  {
+    "action": "route_event",
+    "data": {
+      "journey": "trial-pass", "market": "north-district", "layer": "web-checkout",
+      "event": "trial-n2", "rider_key": "trial-rider-north-2"
+    },
+    "expect": {"event": "trial-n2", "sequence": 3}
+  },
+  {
+    "action": "trial_status",
+    "data": {"round_id": "trial-r1"},
+    "expect": {"round_id": "trial-r1", "open_slots": 2, "available_slots": 0}
+  },
+  {
+    "action": "record_trial_receipt",
+    "data": {"event": "trial-n1", "failed": 0, "p95_ms": 240},
+    "expect": {"arm": "trial", "slot_released": true, "open_slots": 1}
+  },
+  {
+    "action": "record_trial_receipt",
+    "data": {"event": "trial-e1", "failed": 1, "p95_ms": 900},
+    "expect": {"arm": "trial", "slot_released": true, "open_slots": 0, "failed": 1}
+  },
+  {
+    "action": "record_trial_receipt",
+    "data": {"event": "trial-n2", "failed": 0},
+    "expect": {"arm": "overflow", "slot_released": false, "open_slots": 0}
+  },
+  {
+    "action": "record_trial_sample",
+    "data": {"round_id": "trial-r1", "market": "north-district", "arm": "trial",
+             "sequence": 1, "attempts": 5, "failed": 0, "p95_ms": 200},
+    "expect": {"recorded": true}
+  },
+  {
+    "action": "record_trial_sample",
+    "data": {"round_id": "trial-r1", "market": "north-district", "arm": "control",
+             "sequence": 1, "attempts": 5, "failed": 2, "p95_ms": 220},
+    "expect": {"recorded": true}
+  },
+  {
+    "action": "record_trial_sample",
+    "data": {"round_id": "trial-r1", "market": "east-district", "arm": "trial",
+             "sequence": 1, "attempts": 5, "failed": 0, "p95_ms": 180},
+    "expect": {"recorded": true}
+  },
+  {
+    "action": "record_trial_sample",
+    "data": {"round_id": "trial-r1", "market": "east-district", "arm": "control",
+             "sequence": 1, "attempts": 5, "failed": 2, "p95_ms": 260},
+    "expect": {"recorded": true}
+  },
+  {
+    "action": "evaluate_trial_round",
+    "data": {"round_id": "trial-r1"},
+    "expect": {"recovery_written": true, "round_state": "passed",
+               "restored_markets": ["east-district", "north-district"]}
+  },
+  {
+    "action": "route_trace",
+    "data": {"event": "trial-n1"},
+    "expect": {"original_served_plan": "express-purchase"}
+  },
+  {
+    "action": "route_trace",
+    "data": {"event": "trial-e1"},
+    "expect": {"original_served_plan": "express-purchase"}
+  },
+  {
+    "action": "route_trace",
+    "data": {"event": "trial-n2"},
+    "expect": {"original_served_plan": "standard"}
+  },
+  {
+    "action": "register_breaker_event",
+    "data": {"journey": "trial-pass", "plan": "express-purchase", "reason": "再次熔断：作废上一轮恢复，新一回另取证"},
+    "expect": {"superseded_rounds": [], "open_slots": 0}
+  },
+  {
+    "action": "start_trial_round",
+    "data": {"journey": "trial-pass", "round_id": "trial-r2", "plan": "express-purchase",
+             "quota": 1, "trial_bp": 10000, "reason": "新一回恢复，另取证"},
+    "expect": {"round_id": "trial-r2", "state": "active", "generation": 2, "break_seq": 2}
+  },
+  {
+    "action": "route_event",
+    "data": {
+      "journey": "trial-pass", "market": "north-district", "layer": "web-checkout",
+      "event": "trial-r2-a", "rider_key": "trial-r2-north"
+    },
+    "expect": {"event": "trial-r2-a", "sequence": 4}
+  },
+  {
+    "action": "route_event",
+    "data": {
+      "journey": "trial-pass", "market": "east-district", "layer": "web-checkout",
+      "event": "trial-r2-b", "rider_key": "trial-r2-east"
+    },
+    "expect": {"event": "trial-r2-b", "sequence": 5}
+  },
+  {
+    "action": "trial_status",
+    "data": {"round_id": "trial-r2"},
+    "expect": {"open_slots": 1, "available_slots": 0}
+  },
+  {
+    "action": "record_trial_receipt",
+    "data": {"event": "trial-r2-a", "failed": 0},
+    "expect": {"round_id": "trial-r2", "slot_released": true, "open_slots": 0}
+  },
+  {
+    "action": "verify_audit",
+    "data": {},
+    "expect": {"valid": true, "checked": 5}
+  },
+  {
+    "action": "trial_journal",
+    "data": {"limit": 100},
+    "expect": {"count": 18, "has_more": false}
+  }
+]
